@@ -19,6 +19,8 @@ please refer to the "CH32V30x Evaluation Board Manual" under the CH32V307EVT\EVT
 #include "eth_driver.h"
 #include "i2c_bus.h"
 #include "proto.h"
+#include "mandel.h"
+#include "http.h"
 
 u8 MACAddr[6];                                    //MAC address
 u8 IPAddr[4]   = {0, 0, 0, 0};                    //IP address
@@ -82,6 +84,8 @@ void TIM2_Init(void)
  */
 void WCHNET_HandleSockInt(u8 socketid, u8 intstat)
 {
+    if (Http_SockInt(socketid, intstat))
+        return;
     if (intstat & SINT_STAT_RECV) // receive data
     {
         // requests come from the socket callback, just drop the buffer
@@ -177,6 +181,7 @@ u8 WCHNET_DHCPCallBack(u8 status, void *arg)
         printf("DNS1: %d.%d.%d.%d \r\n", p[12], p[13], p[14], p[15]);
         printf("DNS2: %d.%d.%d.%d \r\n", p[16], p[17], p[18], p[19]);
         Proto_Open();
+        Http_Init();
         return READY;
     }
     else
@@ -288,6 +293,7 @@ int main(void)
     for(i = 0; i < bus_slave_count; i++)
         printf("slave at 0x%02X\r\n", bus_slaves[i]);
     printf("%d slave(s)\r\n", bus_slave_count);
+    Mandel_Init(bus_slaves, bus_slave_count);
 
     while(1)
     {
@@ -302,6 +308,8 @@ int main(void)
         }
 
         Proto_Task();
+        Mandel_Task();
+        Http_Task();
 
         if(millis() - last_led_ms >= 500)
         {

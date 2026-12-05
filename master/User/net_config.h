@@ -20,13 +20,13 @@ extern "C" {
 /*********************************************************************
  * socket configuration, IPRAW + UDP + TCP + TCP_LISTEN = number of sockets
  */
-#define WCHNET_NUM_IPRAW              1  /* Number of IPRAW connections */
+#define WCHNET_NUM_IPRAW              0  /* Number of IPRAW connections */
 
-#define WCHNET_NUM_UDP                1  /* The number of UDP connections */
+#define WCHNET_NUM_UDP                2  /* The number of UDP connections */
 
-#define WCHNET_NUM_TCP                0  /* Number of TCP connections */
+#define WCHNET_NUM_TCP                2  /* Number of TCP connections */
 
-#define WCHNET_NUM_TCP_LISTEN         0  /* Number of TCP listening */
+#define WCHNET_NUM_TCP_LISTEN         1  /* Number of TCP listening */
 
 /* The number of sockets, the maximum is 31  */
 #define WCHNET_MAX_SOCKET_NUM         (WCHNET_NUM_IPRAW+WCHNET_NUM_UDP+WCHNET_NUM_TCP+WCHNET_NUM_TCP_LISTEN)
@@ -40,7 +40,7 @@ extern "C" {
  */
 #define ETH_TXBUFNB                   2    /* The number of descriptors sent by the MAC  */
 
-#define ETH_RXBUFNB                   7    /* Number of MAC received descriptors  */
+#define ETH_RXBUFNB                   5    /* Number of MAC received descriptors  */
 
 #ifndef ETH_MAX_PACKET_SIZE
 #define ETH_RX_BUF_SZE                1520  /* MAC receive buffer length, an integer multiple of 4 */
@@ -87,10 +87,9 @@ extern "C" {
 
 #define WCHNET_NUM_TCP_SEG            (WCHNET_NUM_TCP*2)   /* The number of TCP segments used to send */
 
-#define WCHNET_MEM_HEAP_SIZE    (16 * 1024)
-// #define WCHNET_MEM_HEAP_SIZE          (((WCHNET_TCP_MSS+0x10+54+8)*WCHNET_NUM_TCP_SEG)+ETH_TX_BUF_SZE+64+2*0x18) /* memory heap size */
+#define WCHNET_MEM_HEAP_SIZE          (((WCHNET_TCP_MSS+0x10+54+8)*WCHNET_NUM_TCP_SEG)+ETH_TX_BUF_SZE+64+2*0x18) /* memory heap size */
 
-#define WCHNET_NUM_ARP_TABLE          50   /* Number of ARP lists */
+#define WCHNET_NUM_ARP_TABLE          16   /* Number of ARP lists */
 
 #define WCHNET_MEM_ALIGNMENT          4    /* 4 byte alignment */
 
