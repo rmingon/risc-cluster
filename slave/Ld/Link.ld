@@ -19,10 +19,8 @@ MEMORY
 */
 
 /* CH32V006_CH32V007_CH32M007 */
-/*
-  FLASH (rx) : ORIGIN = 0x00002000, LENGTH = 56K
-*/
-	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 56K
+/* after the 8K bootloader, see APP_ADDR */
+	FLASH (rx) : ORIGIN = 0x00002000, LENGTH = 54K
 	RAM (xrw)  : ORIGIN = 0x20000000, LENGTH = 8K
 
 
