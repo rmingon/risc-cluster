@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# client for the master, see master/User/proto.h
+# client for the master, see mandelbrot/master/User/proto.h
 # ./cluster.py scan, ./cluster.py cmd all 0x52 2, ./cluster.py flash 0x11 slave.bin
 
 import argparse

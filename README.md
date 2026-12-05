@@ -20,7 +20,7 @@ redraws as they come in. Click to zoom, shift+click to zoom out.
 
 ![rendered by the workers](./docs/gallery.png)
 
-<sub>Full set, seahorse valley and a ×26 000 zoom near −0.7436 + 0.1318i. Rendered with the worker code (`slave/User/mandel.c`), same Q4.28 math and palette as on the board.</sub>
+<sub>Full set, seahorse valley and a ×26 000 zoom near −0.7436 + 0.1318i. Rendered with the worker code (`mandelbrot/slave/User/mandel.c`), same Q4.28 math and palette as on the board.</sub>
 
 ![web page served by the master](./docs/web.png)
 
@@ -45,7 +45,7 @@ How it works:
 | `GET /status` | JSON: progress, row owners, per-worker stats |
 | `GET /img` | raw image, 168 rows × 112 bytes |
 
-The page lives in `web/index.html`, `tools/html2c.py` turns it into `master/User/page.h`.
+The page lives in `mandelbrot/web/index.html`, `tools/html2c.py` turns it into `mandelbrot/master/User/page.h`.
 
 ---
 
@@ -99,7 +99,7 @@ $ ./tools/cluster.py flash 0x11 slave.bin  # update one worker over the network
 
 ### UDP protocol
 
-Port 1000, one request per datagram, big endian. Full description in `master/User/proto.h`.
+Port 1000, one request per datagram, big endian. Full description in `mandelbrot/master/User/proto.h`.
 
 ```
 request: seq op addr data..
@@ -119,7 +119,7 @@ reply:   seq op status data..
 
 Each worker is a 256 byte register file on I2C. Write the params at `0x10`, then the
 command at `0x00`, the worker sets `0x00` back to 0 when it's done.
-Everything is in `slave/User/i2c_regs.h`.
+Everything is in `mandelbrot/slave/User/i2c_regs.h`.
 
 | Reg | | | Cmd | |
 | --- | - | - | --- | - |
@@ -138,13 +138,15 @@ Everything is in `slave/User/i2c_regs.h`.
 
 | Folder | What |
 | ------ | ---- |
-| `master/` | CH32V307: DHCP, UDP protocol (`proto.c`), I2C bus (`i2c_bus.c`), Mandelbrot scheduler (`mandel.c`), web server (`http.c`) |
-| `slave/` | worker app, linked at `0x2000` |
-| `slave_bootloader/` | I2C bootloader, first 8K of the worker flash |
+| `mandelbrot/master/` | CH32V307: DHCP, UDP protocol (`proto.c`), I2C bus (`i2c_bus.c`), Mandelbrot scheduler (`mandel.c`), web server (`http.c`) |
+| `mandelbrot/slave/` | worker app, linked at `0x2000` |
+| `mandelbrot/slave_bootloader/` | I2C bootloader, first 8K of the worker flash |
 | `tools/` | `cluster.py`, `html2c.py` |
-| `web/` | source of the page served by the master |
+| `mandelbrot/web/` | source of the page served by the master |
 
-Built with MounRiver Studio and flashed with a WCH-LinkE.
+Built with MounRiver Studio 2 and flashed with a WCH-LinkE. Each of `mandelbrot/master`,
+`mandelbrot/slave` and `mandelbrot/slave_bootloader` opens as its own project, WCH Debug
+files and `libwchnet.a` included.
 
 Worker flash layout:
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import sys
 
-src = sys.argv[1] if len(sys.argv) > 1 else 'web/index.html'
-dst = sys.argv[2] if len(sys.argv) > 2 else 'master/User/page.h'
+src = sys.argv[1] if len(sys.argv) > 1 else 'mandelbrot/web/index.html'
+dst = sys.argv[2] if len(sys.argv) > 2 else 'mandelbrot/master/User/page.h'
 
 out = ['// generated from web/index.html with tools/html2c.py',
        '#ifndef __PAGE_H', '#define __PAGE_H', '',

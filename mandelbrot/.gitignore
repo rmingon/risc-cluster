@@ -1,0 +1,11 @@
+# the root .gitignore drops these, but the MounRiver projects need them
+!Debug/
+!*.a
+!.project
+!.cproject
+!.template
+!*.wvproj
+!*.launch
+
+*/obj/
+.mrs/
