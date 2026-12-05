@@ -34,6 +34,28 @@ static uint8_t point(int32_t cx, int32_t cy, uint8_t max_iter)
     return n;
 }
 
+#define ONE ((int32_t)1 << FRAC)
+
+// main cardioid and period 2 bulb: every point in there is in the set,
+// and those are the points that run to max_iter, so skip them
+static int in_main_bulbs(int32_t cx, int32_t cy)
+{
+    if (cx < -(ONE + ONE / 4) || cx > ONE / 8 * 3 || cy > ONE / 3 * 2 || cy < -(ONE / 3 * 2))
+        return 0;
+
+    int64_t y2 = (int64_t)cy * cy;      // Q8.56
+
+    // bulb: (x + 1)^2 + y^2 < 1/16
+    int64_t xb = (int64_t)cx + ONE;
+    if (xb * xb + y2 < ((int64_t)1 << (2 * FRAC - 4)))
+        return 1;
+
+    // cardioid: q (q + x - 1/4) < y^2 / 4, with q = (x - 1/4)^2 + y^2
+    int64_t xq = (int64_t)cx - ONE / 4;
+    int64_t q = (xq * xq + y2) >> FRAC; // back to Q4.28
+    return q * (q + xq) < (y2 >> 2);
+}
+
 void Mandel_Row(volatile uint8_t *regs)
 {
     volatile uint8_t *p = regs + MANDEL_REG_PARAMS;
@@ -57,10 +79,16 @@ void Mandel_Row(volatile uint8_t *regs)
     SysTick->CTLR |= 1;
 
     for (uint16_t i = 0; i < w; i++) {
-        uint8_t n = point(cx, cy, max_iter);
-        uint8_t c = (n >= max_iter) ? 0 : 1 + n % 15;
+        uint8_t c = 0;
 
-        total += n;
+        // total only counts iterations really run, so Miter/s stays honest
+        if (!in_main_bulbs(cx, cy)) {
+            uint8_t n = point(cx, cy, max_iter);
+            total += n;
+            if (n < max_iter)
+                c = 1 + n % 15;
+        }
+
         if (i & 1)
             row[i >> 1] = (row[i >> 1] & 0xF0) | c;
         else

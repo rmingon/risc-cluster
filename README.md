@@ -30,6 +30,9 @@ How it works:
 
 - **Workers** have no FPU, so everything is **Q4.28 fixed point** on
   `int32`, squares in 64 bit. Enough precision to zoom about a million times.
+- Points inside the **main cardioid and the period 2 bulb** are detected with a
+  closed form test and never iterated. Those are the points that run to max
+  iterations, so the full view needs 3 to 6 times fewer iterations, same pixels.
 - A row is 224 pixels packed **4 bits per pixel** (112 bytes), so the slow I2C bus
   carries half the data. `0` is inside the set, `1..15` is how fast the point escaped.
 - The **master** keeps one row in flight per worker and polls them every 2 ms. A worker

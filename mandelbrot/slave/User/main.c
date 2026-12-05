@@ -2,7 +2,7 @@
 #include "i2c_regs.h"
 #include "mandel.h"
 
-#define APP_VERSION    0x0104
+#define APP_VERSION    0x0105
 #define WORK_LED_MS    300
 
 volatile uint8_t i2c_registers[I2C_REG_COUNT];
