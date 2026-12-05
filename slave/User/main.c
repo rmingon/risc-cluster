@@ -2,7 +2,8 @@
 #include "i2c_regs.h"
 #include "mandel.h"
 
-#define APP_VERSION    0x0103
+#define APP_VERSION    0x0104
+#define WORK_LED_MS    300
 
 volatile uint8_t i2c_registers[I2C_REG_COUNT];
 volatile uint8_t i2c_reg_addr = 0;
@@ -11,6 +12,7 @@ volatile uint8_t i2c_rx_count = 0;
 volatile uint8_t i2c_rx_complete = 0;
 
 static uint8_t my_address;
+static uint16_t work_led;   // ms left before the led goes off
 
 extern void FLASH_OptionBytePR(u32 *pbuf);
 
@@ -185,6 +187,9 @@ void I2C_ProcessCommand(void)
     }
 
     case CMD_MANDEL_ROW:
+        // toggle on each row so the led blinks while the node is busy
+        led(GPIO_ReadOutputDataBit(GPIOD, GPIO_Pin_3));
+        work_led = WORK_LED_MS;
         Mandel_Row(i2c_registers);
         break;
 
@@ -232,6 +237,8 @@ int main(void)
         }
 
         Delay_Ms(1);
+        if (work_led && --work_led == 0)
+            led(0);
         if (++ticks >= 1000) {
             ticks = 0;
             i2c_registers[REG_HEARTBEAT]++;
