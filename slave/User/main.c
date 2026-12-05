@@ -1,5 +1,6 @@
 #include "debug.h"
 #include "i2c_regs.h"
+#include "mandel.h"
 
 #define APP_VERSION    0x0103
 
@@ -182,6 +183,10 @@ void I2C_ProcessCommand(void)
         }
         break;
     }
+
+    case CMD_MANDEL_ROW:
+        Mandel_Row(i2c_registers);
+        break;
 
     default:
         printf("unknown command 0x%02X\r\n", cmd);
