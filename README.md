@@ -1,171 +1,200 @@
-# RISC-V Cluster Project
+# RISC-V Cluster
 
-A distributed computing cluster based on CH32V RISC-V microcontrollers with Ethernet connectivity.
+**25 RISC-V microcontrollers on one board, ~1.3 GHz combined, for about 10 bucks of silicon.**
 
-[HACKADAY](https://hackaday.io/project/204036-13ghz-for-only-10-bucks)
+One CH32V307 master on Ethernet drives 24 tiny CH32V0xx workers over a shared I2C bus.
+Send it work from your network, it splits it between the workers and gives you the result.
 
-[TINDIE](https://www.tindie.com/products/rmingon/risc-v-cluster-13ghz-combined/)
+[Hackaday](https://hackaday.io/project/204036-13ghz-for-only-10-bucks) · [Tindie](https://www.tindie.com/products/rmingon/risc-v-cluster-13ghz-combined/)
 
-![REAL WORK](./gif.gif)
+![the cluster running](./gif.gif)
 
-## Overview
+---
 
-This project implements a cluster computing system using multiple CH32V microcontrollers connected via Ethernet. The system features a master controller (CH32V307RCT6) that coordinates with multiple worker nodes (CH32V003F4P6) to form a distributed computing network.
+## Distributed Mandelbrot
 
-## Project pictures
+The demo that ships with the firmware. Open `http://<master ip>/` and the master
+starts handing out rows of the Mandelbrot set to every worker it found on the bus.
+Each worker computes its row in fixed point, the master collects them and the page
+redraws as they come in. Click to zoom, shift+click to zoom out.
+
+![rendered by the workers](./docs/gallery.png)
+
+<sub>Full set, seahorse valley and a ×26 000 zoom near −0.7436 + 0.1318i. Rendered with the worker code (`slave/User/mandel.c`), same Q4.28 math and palette as on the board.</sub>
+
+![web page served by the master](./docs/web.png)
+
+<sub>The page served by the master. The thin strip on the right shows which worker computed each row; "show nodes" paints the whole image that way.</sub>
+
+How it works:
+
+- **Workers** have no FPU, so everything is **Q4.28 fixed point** on
+  `int32`, squares in 64 bit. Enough precision to zoom about a million times.
+- A row is 224 pixels packed **4 bits per pixel** (112 bytes), so the slow I2C bus
+  carries half the data. `0` is inside the set, `1..15` is how fast the point escaped.
+- The **master** keeps one row in flight per worker and polls them every 2 ms. A worker
+  that stops answering gets its row taken back and given to another one, after 5
+  failures in a row it is left out until the next render.
+- Each worker times itself with SysTick, so the page shows **cpu time, rows and
+  Miter/s per chip**, and you can see the load balancing live.
+
+| Endpoint | Returns |
+| -------- | ------- |
+| `GET /` | the page |
+| `GET /start?x=&y=&d=&it=` | start a render, top-left corner and pixel step in Q4.28, max iterations |
+| `GET /status` | JSON: progress, row owners, per-worker stats |
+| `GET /img` | raw image, 168 rows × 112 bytes |
+
+The page lives in `web/index.html`, `tools/html2c.py` turns it into `master/User/page.h`.
+
+---
+
+## Hardware
 
 ![3D](./3d.png)
+
+| | Master | Workers |
+| - | ------ | ------- |
+| MCU | CH32V307RCT6 | CH32V006 (on the CH32V003F4P6 footprint) |
+| Count | 1 | 24 |
+| Core | RISC-V QingKe V4F, 144 MHz | RISC-V QingKe V2C, 48 MHz |
+| Memory | 256K flash / 64K RAM | 62K flash / 8K RAM |
+| Role | Ethernet (10M PHY), I2C master, scheduler | I2C slave, compute |
+
+Plus a CH340C USB-UART for the master console, AMS1117 3.3V regulator, RJ45 with
+magnetics, a LED per chip and programming headers. 4 layer board, KiCad files in
+`hardware/`.
+
+```
+                    Ethernet (UDP :1000, HTTP :80)
+                               │
+                     ┌─────────┴─────────┐
+                     │  CH32V307 master  │
+                     └─────────┬─────────┘
+                       I2C2 (PB10/PB11)
+   ┌──────────┬──────────┬─────┴────┬──────────┬───────────┐
+ ┌─┴──┐     ┌─┴──┐     ┌─┴──┐     ┌─┴──┐     ┌─┴──┐       ┌─┴──┐
+ │0x10│     │0x11│     │0x12│     │0x13│     │0x14│  ...  │0x27│
+ └────┘     └────┘     └────┘     └────┘     └────┘       └────┘
+```
+
 ![pcb](./pcb.png)
 ![schematic](./schematic.png)
 
-## Hardware Design
+---
 
-### Master Controller
+## Talking to the cluster
 
-- **MCU**: CH32V307RCT6 (64-pin LQFP)
-- **Features**:
-  - RISC-V core with Ethernet MAC
-  - USB connectivity for debugging and programming
-  - Ethernet port (RJ45) for network communication
-  - Power regulation (3.3V via AMS1117)
+`tools/cluster.py` speaks the master UDP protocol, no dependencies.
 
-### Worker Nodes
+```console
+$ ./tools/cluster.py --host 192.168.1.194 scan
+$ ./tools/cluster.py cmd all 0x52 2        # every worker blinks twice
+$ ./tools/cluster.py info 0x10
+$ ./tools/cluster.py read 0x11 0x80 16     # first 32 pixels of the last row 0x11 computed
+$ ./tools/cluster.py flash 0x11 slave.bin  # update one worker over the network
+```
 
-- **MCU**: CH32V003F4P6 (24 units)
-- **Features**:
-  - Compact RISC-V microcontrollers
-  - Individual LED indicators
-  - Test points for debugging
-  - Distributed across the PCB
+`CLUSTER_HOST` can replace `--host`.
 
-### Key Components
+### UDP protocol
 
-- **Ethernet**: RJ45 connector with integrated magnetics
-- **USB**: Micro-B connector for programming and debug
-- **Power**: 3.3V regulation from USB input
-- **Debug**: CH340C USB-to-UART bridge
-- **Connectors**: Programming headers for JTAG/SWD access
-
-## Project Structure
+Port 1000, one request per datagram, big endian. Full description in `master/User/proto.h`.
 
 ```
-risc-cluster/
-├── hardware/                 # KiCad PCB design files
-│   ├── hardware.kicad_*     # Main PCB design files
-│   ├── production/          # Manufacturing files
-│   │   ├── bom.csv         # Bill of Materials
-│   │   ├── positions.csv   # Pick and place data
-│   │   └── hardware.zip    # Gerber files
-│   └── hardware-backups/   # Design history backups
-├── master/                  # Master controller firmware
-│   ├── Core/               # RISC-V core files
-│   ├── Debug/              # Debug utilities
-│   ├── Peripheral/         # CH32V30x peripheral drivers
-│   ├── Startup/            # Boot code
-│   └── User/               # Application code (proto.c = UDP, i2c_bus.c = I2C)
-├── slave/                   # Worker app, linked at 0x2000
-├── slave_bootloader/        # Worker I2C bootloader, first 8K of flash
-└── tools/cluster.py         # PC client for the master
+request: seq op addr data..
+reply:   seq op status data..
 ```
+
+| Op | Name | Data | Reply |
+| -- | ---- | ---- | ----- |
+| `01` | PING | | version, worker count |
+| `02` | SCAN | | addresses found |
+| `10` | WRITE | reg, bytes | |
+| `11` | READ | reg, len | bytes |
+| `12` | CMD | cmd, timeout, params | status, error, args. addr 0 = every worker |
+| `20` `21` `22` | BOOT / CHUNK / FINISH | firmware update | |
+
+### Worker registers
+
+Each worker is a 256 byte register file on I2C. Write the params at `0x10`, then the
+command at `0x00`, the worker sets `0x00` back to 0 when it's done.
+Everything is in `slave/User/i2c_regs.h`.
+
+| Reg | | | Cmd | |
+| --- | - | - | --- | - |
+| `0x00` | command | | `0x01` | reset |
+| `0x01` | status (`AA` app, `BB` boot) | | `0x03` | jump to bootloader |
+| `0x02` | version | | `0x40` | info |
+| `0x05` | heartbeat | | `0x41` | set address |
+| `0x0B` | last error | | `0x50` `0x51` `0x52` | led, gpio, blink |
+| `0x10` | params | | `0x60` | compute a Mandelbrot row |
+| `0x20` | results | | `0x30`-`0x33` | bootloader |
+| `0x80` | big buffer (row data) | | | |
+
+---
 
 ## Firmware
 
-The master listens on UDP port 1000 and relays requests to the workers on I2C.
-The packet format is described in `master/User/proto.h`, the worker registers
-and commands in `slave/User/i2c_regs.h`.
+| Folder | What |
+| ------ | ---- |
+| `master/` | CH32V307: DHCP, UDP protocol (`proto.c`), I2C bus (`i2c_bus.c`), Mandelbrot scheduler (`mandel.c`), web server (`http.c`) |
+| `slave/` | worker app, linked at `0x2000` |
+| `slave_bootloader/` | I2C bootloader, first 8K of the worker flash |
+| `tools/` | `cluster.py`, `html2c.py` |
+| `web/` | source of the page served by the master |
 
-```
-./tools/cluster.py --host 192.168.1.194 scan
-./tools/cluster.py cmd all 0x52 2        # every worker blinks twice
-./tools/cluster.py info 0x10
-```
+Built with MounRiver Studio and flashed with a WCH-LinkE.
 
-Worker flash layout (CH32V006):
+Worker flash layout:
 
-| Address         | Content                  |
-| --------------- | ------------------------ |
-| 0x0000 - 0x1FFF | I2C bootloader (8K)      |
-| 0x2000 - 0xF7FF | application (54K)        |
+| Address | Content |
+| ------- | ------- |
+| `0x0000 - 0x1FFF` | I2C bootloader (8K) |
+| `0x2000 - 0xF7FF` | application (54K) |
 
-The worker I2C address comes from option byte Data0, so every worker runs the
-same binary. Blank Data0 means 0x10.
+The worker I2C address comes from option byte Data0, so every worker runs the same
+binary. Blank Data0 means `0x10`.
 
-First install, with the WCH-Link, on each worker:
+First install, with the WCH-LinkE, on each worker:
 
 1. flash `slave_bootloader` (full erase)
 2. flash `slave` (its `.template` has Erase All off so the bootloader stays)
-3. give it its address: `./tools/cluster.py setaddr 0x10 0x11`, one worker
-   powered at a time, or set Data0 in WCH-LinkUtility
+3. give it its address: `./tools/cluster.py setaddr 0x10 0x11`, one worker powered
+   at a time, or set Data0 in WCH-LinkUtility
 
-After that a worker app can be updated over the network:
+After that a worker can be updated over the network:
 
+```console
+$ riscv-none-embed-objcopy -O binary obj/slave.elf slave.bin
+$ ./tools/cluster.py flash 0x11 slave.bin
 ```
-riscv-none-embed-objcopy -O binary obj/slave.elf slave.bin
-./tools/cluster.py flash 0x11 slave.bin
-```
 
-The master reboots the worker into its bootloader, sends the image in 64 byte
-chunks and checks a CRC32 at the end. The first page is written last, so an
-interrupted update leaves the worker in its bootloader, ready for another try.
+The master reboots the worker into its bootloader, sends the image in 64 byte chunks
+and checks a CRC32 at the end. The first page is written last, so an interrupted
+update leaves the worker in its bootloader, ready for another try.
 
-## Bill of Materials
+The master RAM is tight (the Mandelbrot image takes 18K of the 64K), keep that in
+mind before growing network buffers in `net_config.h`.
 
-| Component    | Quantity | Description                        |
-| ------------ | -------- | ---------------------------------- |
-| CH32V307RCT6 | 1        | Master RISC-V MCU (LQFP-64)        |
-| CH32V003F4P6 | 24       | Worker RISC-V MCUs (SOP-20)        |
-| AMS1117-3.3  | 1        | 3.3V voltage regulator             |
-| CH340C       | 1        | USB-to-UART bridge                 |
-| LEDs         | 25       | Status indicators                  |
-| Resistors    | 29       | Current limiting (0603)            |
-| Capacitors   | 52       | Decoupling and filtering (0603)    |
-| Connectors   | 5        | USB, Ethernet, programming headers |
+---
 
-## Development Setup
+## Bill of materials
 
-### Hardware Tools
-
-- KiCad 7.0+ for PCB design
-- Standard PCB fabrication (4-layer board)
-- Pick and place assembly for SMD components
-
-### Software Tools
-
-- MounRiver Studio IDE (for CH32V development)
-- WCH-LinkE programmer/debugger
-- CH32V peripheral library
-
-## Getting Started
-
-1. **Hardware Assembly**: Use the production files in `hardware/production/` for PCB fabrication
-2. **Master Firmware**: Build and flash the master controller code in `master/`
-3. **Worker Firmware**: Develop and deploy worker node firmware for distributed tasks
-4. **Network Setup**: Configure Ethernet connectivity for cluster communication
-
-## Recent Development
-
-Based on git history, recent work includes:
-
-- Initial PCB layout with CH32V microcontrollers
-- Ethernet connectivity implementation
-- CH32V307 master controller integration
-- MounRiver Studio project setup
-- Production file generation
+| Component | Qty | Description |
+| --------- | --- | ----------- |
+| CH32V307RCT6 | 1 | master MCU (LQFP-64) |
+| CH32V006 | 24 | worker MCUs |
+| AMS1117-3.3 | 1 | 3.3V regulator |
+| CH340C | 1 | USB-UART |
+| LEDs | 25 | status |
+| Resistors | 29 | 0603 |
+| Capacitors | 52 | 0603 |
+| Connectors | 5 | USB, Ethernet, programming headers |
 
 ## License
 
-This project is licensed under the CERN Open Hardware Licence Version 2 - Strongly Reciprocal (CERN-OHL-S v2).
+Hardware under CERN Open Hardware Licence v2, Strongly Reciprocal (CERN-OHL-S v2).
 
-The hardware design files are released under CERN-OHL-S v2, which ensures that any modifications or improvements to the hardware design must be shared under the same license terms.
-
-Note: This project uses WCH (Nanjing Qinheng Microelectronics) peripheral libraries for firmware development, which are subject to their own licensing terms.
-
-## Contributing
-
-This is a hardware-software co-design project. Contributions welcome for:
-
-- Firmware optimization
-- Hardware design improvements
-- Cluster algorithms implementation
-- Documentation and examples
-
+The firmware uses WCH (Nanjing Qinheng Microelectronics) peripheral and network
+libraries, which come with their own terms.
