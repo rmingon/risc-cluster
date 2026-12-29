@@ -199,7 +199,7 @@ mind before growing network buffers in `net_config.h`.
 
 ## License
 
-Hardware under CERN Open Hardware Licence v2, Strongly Reciprocal (CERN-OHL-S v2).
+Hardware under CERN Open Hardware Licence v2, Strongly Reciprocal ([CERN-OHL-S v2](LICENSE-HARDWARE)).
 
 The firmware uses WCH (Nanjing Qinheng Microelectronics) peripheral and network
 libraries, which come with their own terms.
